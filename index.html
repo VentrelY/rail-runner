@@ -1,0 +1,192 @@
+<!doctype html>
+<!--
+  Rail Rush: one self-contained file.
+  HTML below creates the page, CSS controls its appearance,
+  and JavaScript runs the game. Open this file in a browser to play.
+-->
+<html lang="en">
+<head>
+  <!-- The viewport setting makes the page fit a phone or a narrow window. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="A simple train game: collect cargo, grow your train, and avoid crashes.">
+  <title>Rail Rush — First Prototype</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23000000'/%3E%3Crect x='14' y='14' width='36' height='36' rx='7' fill='%23d93636'/%3E%3Crect x='22' y='20' width='20' height='12' rx='3' fill='%23ffdb7b'/%3E%3Ccircle cx='23' cy='44' r='4' fill='%23000000'/%3E%3Ccircle cx='41' cy='44' r='4' fill='%23000000'/%3E%3C/svg%3E">
+  <style>
+    /* CSS changes appearance only; it does not control game movement. */
+    * { box-sizing: border-box; }
+    /* Black page background and light text. */
+    body { margin: 0; min-height: 100vh; background: #000; color: #f7f1e3; font: 16px/1.5 system-ui, sans-serif; }
+    /* Keep the game centered and limit how wide it becomes. */
+    main { width: min(580px, 100%); margin: 0 auto; padding: 24px 16px 40px; }
+    h1 { margin: 0 0 4px; color: #ffb765; font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.15; }
+    .instruction { margin: 0 0 20px; color: #c6dcdb; }
+    /* Put the score on the left and the button on the right. */
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+    .bar p { margin: 0; font-weight: 700; }
+    #score { color: #ffcf69; font-size: 1.4rem; }
+    button { border: 0; border-radius: 8px; padding: 10px 17px; background: #ffba66; color: #26313a; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+    button:hover { background: #ffd18b; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+    /* The canvas scales to the available width without changing its grid size. */
+    canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #74b477; }
+  </style>
+</head>
+<body>
+  <!-- HTML elements that the player sees and interacts with. -->
+  <main>
+    <h1>Rail Rush</h1>
+    <p class="instruction">Use the arrow keys. Collect gold cargo to grow. Avoid the walls and your train.</p>
+    <!-- JavaScript replaces the score number and button label while playing. -->
+    <div class="bar"><p>Score: <span id="score">0</span></p><button id="startButton" type="button">Start game</button></div>
+    <!-- JavaScript draws all game pieces inside this 480-by-384-pixel canvas. -->
+    <canvas id="game" width="480" height="384" role="img" aria-label="Rail Rush game board"></canvas>
+  </main>
+  <script>
+    // The canvas is the drawing surface. ctx gives us 2D drawing commands.
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    // These elements let the game show its score and change the button label.
+    const scoreText = document.getElementById('score');
+    const startButton = document.getElementById('startButton');
+    // Game positions are grid coordinates, not pixels. Each square is 24 pixels.
+    // 480 / 24 = 20 columns; 384 / 24 = 16 rows.
+    const cellSize = 24;
+    const columns = canvas.width / cellSize;
+    const rows = canvas.height / cellSize;
+    // Moving one square changes x (horizontal) or y (vertical) by 1.
+    const directions = {
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }
+    };
+
+    // Game state: these variables change as the player plays.
+    // train[0] is the front. Following array entries are the cars behind it.
+    let train = [{ x: 5, y: 8 }, { x: 4, y: 8 }, { x: 3, y: 8 }];
+    // The train begins by moving right.
+    let direction = directions.ArrowRight;
+    // Hold at most one turn between movements, instead of turning immediately.
+    let nextDirection = null;
+    // The first cargo location is fixed so the opening is easy to understand.
+    let cargo = { x: 13, y: 8 };
+    let score = 0;
+    // timer holds the interval ID while the game runs; null means it is stopped.
+    let timer = null;
+
+    // Build a list of every square that is not occupied by a train car.
+    // Then choose one at random for the next piece of cargo.
+    function placeCargo() {
+      const empty = [];
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < columns; x++) {
+          if (!train.some(car => car.x === x && car.y === y)) empty.push({ x, y });
+        }
+      }
+      // If there is no empty square, the board is full and the player wins.
+      return empty.length ? empty[Math.floor(Math.random() * empty.length)] : null;
+    }
+
+    // Starting or restarting always resets the train, cargo, score, and direction.
+    function startGame() {
+      // Clear an earlier interval so repeated clicks cannot start two game loops.
+      clearInterval(timer);
+      train = [{ x: 5, y: 8 }, { x: 4, y: 8 }, { x: 3, y: 8 }];
+      direction = directions.ArrowRight;
+      nextDirection = null;
+      cargo = { x: 13, y: 8 };
+      score = 0;
+      scoreText.textContent = score;
+      startButton.textContent = 'Restart game';
+      draw();
+      // Call gameStep every 400 milliseconds. A larger number means a slower train.
+      timer = setInterval(gameStep, 400);
+    }
+
+    // Stop moving after a collision or after the train fills the board.
+    function endGame() {
+      clearInterval(timer);
+      timer = null;
+      startButton.textContent = 'Play again';
+    }
+
+    // This function runs once per timer tick: turn, check, move, then draw.
+    function gameStep() {
+      // Apply the key pressed since the previous step.
+      if (nextDirection) direction = nextDirection;
+      nextDirection = null;
+      // Work out where the front of the train would go next.
+      const head = { x: train[0].x + direction.x, y: train[0].y + direction.y };
+      // Compare that square with the cargo and the limits of the grid.
+      const collected = cargo && head.x === cargo.x && head.y === cargo.y;
+      const hitWall = head.x < 0 || head.x >= columns || head.y < 0 || head.y >= rows;
+      // On an ordinary move the last car leaves its square, so that square is safe.
+      // When collecting cargo, the tail stays, so every train square is occupied.
+      const body = collected ? train : train.slice(0, -1);
+      const hitTrain = body.some(car => car.x === head.x && car.y === head.y);
+      // Stop before adding the new position if it would cause a crash.
+      if (hitWall || hitTrain) { endGame(); return; }
+
+      // Put the new front at the beginning of the train array.
+      train.unshift(head);
+      if (collected) {
+        // Keep the last car: adding a front without removing a tail grows the train.
+        score += 10;
+        scoreText.textContent = score;
+        cargo = placeCargo();
+      } else {
+        // Remove the last car: the train moves but stays the same length.
+        train.pop();
+      }
+      draw();
+      // No space for more cargo means the whole board has been filled.
+      if (!cargo) endGame();
+    }
+
+    // Redraw the entire board after every move.
+    function draw() {
+      // Paint over the old frame, including the train's previous position.
+      ctx.fillStyle = '#74b477';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Draw thin grid lines at each cell boundary.
+      ctx.strokeStyle = '#8ac58a';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= columns; x++) {
+        ctx.beginPath(); ctx.moveTo(x * cellSize, 0); ctx.lineTo(x * cellSize, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= rows; y++) {
+        ctx.beginPath(); ctx.moveTo(0, y * cellSize); ctx.lineTo(canvas.width, y * cellSize); ctx.stroke();
+      }
+      // Draw cargo as a gold circle centered in its grid square.
+      if (cargo) {
+        ctx.fillStyle = '#ffcf4f';
+        ctx.beginPath();
+        ctx.arc((cargo.x + .5) * cellSize, (cargo.y + .5) * cellSize, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Draw each train square as a solid red square with a small gap around it.
+      ctx.fillStyle = '#d93636';
+      train.forEach(car => {
+        // Multiplying a grid coordinate by cellSize gives its pixel coordinate.
+        ctx.fillRect(car.x * cellSize + 2, car.y * cellSize + 2, 20, 20);
+      });
+    }
+
+    // Listen for arrow keys anywhere on the page.
+    document.addEventListener('keydown', event => {
+      const chosen = directions[event.key];
+      // Ignore other keys and prevent arrow keys from scrolling the page.
+      if (!chosen) return;
+      event.preventDefault();
+      // Ignore input before play and ignore extra turns queued in the same tick.
+      if (!timer || nextDirection) return;
+      // A direct reverse would run the front into the first train car.
+      if (chosen.x === -direction.x && chosen.y === -direction.y) return;
+      nextDirection = chosen;
+    });
+    // Clicking the button starts a fresh game. Draw once before the first click.
+    startButton.addEventListener('click', startGame);
+    draw();
+  </script>
+</body>
+</html>
