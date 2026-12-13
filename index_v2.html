@@ -1,0 +1,561 @@
+<!doctype html>
+<!--
+  Rail Rush: one self-contained file.
+  HTML below creates the page, CSS controls its appearance,
+  and JavaScript runs the game. Open this file in a browser to play.
+-->
+<html lang="en">
+<head>
+  <!-- The viewport setting makes the page fit a phone or a narrow window. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#283c85">
+  <meta name="description" content="A simple train game: collect cargo, grow your train, and avoid crashes.">
+  <title>Rail Rush — Electric Playground</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23000000'/%3E%3Crect x='14' y='14' width='36' height='36' rx='7' fill='%23d93636'/%3E%3Crect x='22' y='20' width='20' height='12' rx='3' fill='%23ffdb7b'/%3E%3Ccircle cx='23' cy='44' r='4' fill='%23000000'/%3E%3Ccircle cx='41' cy='44' r='4' fill='%23000000'/%3E%3C/svg%3E">
+  <style>
+    /* CSS changes appearance only; it does not control game movement. */
+    * { box-sizing: border-box; }
+    /* Black page background and light text. */
+    body { margin: 0; min-height: 100vh; background: #000; color: #f7f1e3; font: 16px/1.5 system-ui, sans-serif; }
+    /* Keep the game centered and limit how wide it becomes. */
+    main { width: min(580px, 100%); margin: 0 auto; padding: 24px 16px 40px; }
+    h1 { margin: 0 0 4px; color: #ffb765; font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.15; }
+    .instruction { margin: 0 0 20px; color: #c6dcdb; }
+    /* Put the score on the left and the button on the right. */
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+    .bar p { margin: 0; font-weight: 700; }
+    #score { color: #ffcf69; font-size: 1.4rem; }
+    button { border: 0; border-radius: 8px; padding: 10px 17px; background: #ffba66; color: #26313a; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+    button:hover { background: #ffd18b; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+    /* The canvas scales to the available width without changing its grid size. */
+    canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+    .board { position: relative; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .menu { position:absolute; inset:0; background:#101010f5; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:12px; overflow:auto; }
+    .menu[hidden] { display:none; }
+    .menu h2 { margin:0; color:#ffba66; }
+    .menu button { min-width:150px; padding:7px 12px; }
+    .menu label { display:flex; align-items:center; justify-content:space-between; gap:12px; width:min(280px,100%); }
+    select { font:inherit; background:#252525; color:white; padding:4px; border:1px solid #777; border-radius:5px; }
+    input[type="color"] { width:52px; height:30px; padding:2px; background:#252525; border:1px solid #777; border-radius:5px; cursor:pointer; }
+    button:disabled { opacity:.45; cursor:default; }
+    .bar { flex-wrap:wrap; }
+    #settingsMenu { justify-content:flex-start; }
+    .power-guide { width:min(280px,100%); border-top:1px solid #555; padding-top:8px; }
+    .power-guide h3 { margin:0; font-size:1rem; color:#ffba66; }
+    .power-info { color:#ddd; font-size:.9rem; margin:8px 0; }
+    #effects { min-height:1.5em; color:#ffcf69; font-weight:700; }
+  
+    [hidden] { display:none !important; }
+    #modeRow { display:block; margin-bottom:12px; }
+    #endMenu { justify-content:flex-start; gap:8px; }
+    #endTitle { color:#ff6666; }
+    #finalScore { font-size:2rem; color:#ffcf4f; font-weight:bold; }
+    .stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; width:100%; max-width:420px; }
+    .stats div { background:#252525; border-radius:6px; padding:6px 10px; }
+    .stats dt { font-size:.8rem; color:#ccc; }
+    .stats dd { margin:0; font-weight:bold; color:#d9c5ff; }
+    .end-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+    #endMenu .end-actions button { min-width:0; }
+
+    /* Electric Playground: interface only; game board colors remain customizable. */
+    body { background: #283c85; color: #f3f8ff; }
+    h1, .menu h2, .power-guide h3 { color: #b8faff; }
+    .instruction { color: #e0eaff; }
+    #score, #finalScore { color: #c2f970; }
+    button { background: #83e8ff; color: #20304d; }
+    button:hover { filter: brightness(1.09); background: #b8faff; }
+    #startButton, #resume, #playAgain { background: #c2f970; }
+    #settingsButton, #pauseSettings, #endSettings, #defaults { background: #ff91ce; }
+    #restart, #home, #endHome, #back, #pauseButton { background: #83e8ff; }
+    .menu { background: #283c85; border: 2px solid #83e8ff; }
+    .menu button { box-shadow: 0 2px 0 #20304d; }
+    select, input[type="color"] { background: #4359a5; color: #fff; border-color: #83e8ff; }
+    input[type="checkbox"] { accent-color: #c2f970; }
+    .power-guide { border-color: #83e8ff; }
+    .power-info { color: #f3f8ff; }
+    #effects { color: #c2f970; }
+    #endTitle { color: #ff91ce; }
+    .stats div { background: #4359a5; border: 1px solid #687dc2; }
+    .stats dt { color: #e0eaff; }
+    .stats dd { color: #b8faff; }
+  </style>
+</head>
+<body>
+  <!-- HTML elements that the player sees and interacts with. -->
+  <main>
+    <h1>Rail Rush</h1>
+    <p class="instruction">Collect gold cargo to grow. Avoid crashes. Press Esc or P to pause.</p>
+    <!-- JavaScript replaces the score number and button label while playing. -->
+    <label id="modeRow">Game mode <select id="gameMode"><option value="1">Single player</option><option value="2">Two players</option></select></label><div class="bar"><p><span id="scoreLabel">Score:</span> <span id="score">0</span> <span id="p2Score" hidden></span></p><div class="actions"><button id="startButton" type="button">Start game</button><button id="pauseButton" disabled>Pause</button><button id="settingsButton">Settings</button></div></div>
+    <!-- JavaScript draws all game pieces inside this 480-by-384-pixel canvas. -->
+    <div class="board"><canvas id="game" width="480" height="384" role="img" aria-label="Rail Rush game board"></canvas>
+      <section id="pauseMenu" class="menu" hidden aria-label="Pause menu">
+        <h2>Game paused</h2><button id="resume">Resume game</button><button id="restart">Restart game</button><button id="pauseSettings">Settings</button><button id="home">Main menu</button>
+      </section>
+      <section id="endMenu" class="menu" hidden aria-label="Game results">
+        <h2 id="endTitle">Game Over</h2>
+        <div>Final score: <span id="finalScore">0</span></div>
+        <dl class="stats">
+          <div><dt>Time survived</dt><dd id="finalTime"></dd></div>
+          <div><dt>High score</dt><dd id="highScore"></dd></div>
+          <div><dt>Gold cargo</dt><dd id="finalCargo"></dd></div>
+          <div><dt>Train length (including engine)</dt><dd id="finalLength"></dd></div>
+          <div><dt>Speed boosts</dt><dd id="finalSpeed"></dd></div>
+          <div><dt>Slow motion items</dt><dd id="finalSlow"></dd></div>
+          <div><dt>Green bonuses</dt><dd id="finalBonus"></dd></div>
+          <div><dt>Total special items</dt><dd id="finalSpecial"></dd></div>
+          <div><dt>Difficulty</dt><dd id="finalDifficulty"></dd></div>
+          <div><dt>Result</dt><dd id="finalReason"></dd></div>
+          <div><dt>Bonus points earned</dt><dd id="finalBonusPoints"></dd></div>
+        </dl>
+        <div id="multiResults" class="stats" hidden></div><div class="end-actions"><button id="playAgain">Play again</button><button id="endSettings">Settings</button><button id="endHome">Main menu</button></div>
+      </section>
+      <section id="settingsMenu" class="menu" hidden aria-label="Settings menu">
+        <h2>Settings</h2>
+        <label id="difficultyRow">Difficulty <select id="difficulty"><option value="500">Easy</option><option value="350" selected>Normal</option><option value="220">Hard</option></select></label>
+        <label id="controlRow">Controls <select id="controls"><option value="arrows">Arrow keys</option><option value="wasd">WASD</option><option value="both">Both</option></select></label>
+        <label id="p2ColorRow" hidden>Player 2 color <input id="p2Color" type="color" value="#3485ff"></label><label>Show grid <input id="grid" type="checkbox" checked></label>
+        <label>Train color <input id="trainColor" type="color" value="#d93636"></label>
+        <label>Background pattern <select id="pattern"><option value="checker" selected>Checkerboard</option><option value="solid">Solid</option></select></label>
+        <label>Background color <input id="backgroundColor" type="color" value="#6534a5"></label>
+        <label>Second color <input id="secondColor" type="color" value="#b99bea"></label>
+        <label>Music <input id="musicOn" type="checkbox" checked></label>
+        <label>Music volume <input id="musicVolume" type="range" min="0" max="100" value="55"></label>
+        <button id="testMusic" type="button">Test Music</button><p id="audioStatus" role="status" aria-live="polite"></p>
+        <label>Sound effects <input id="soundOn" type="checkbox" checked></label>
+        <div class="power-guide"><h3>Power-ups</h3>
+    <p class="power-info"><span style="color:#ffcf4f">● Gold cargo: +10</span><br><span style="color:#39e5ff">⚡ Cyan: speed boost</span><br><span style="color:#54e879">2× Green: +20 points instantly</span><br><span style="color:#a5d8ff">❄ Ice blue: slow motion for 5 seconds</span></p>
+    <div id="effects" role="status">No active power-ups</div>
+        </div>
+        <button id="defaults">Reset defaults</button><button id="back">Back</button>
+      </section>
+    </div>
+  </main>
+  <script>
+    // The canvas is the drawing surface. ctx gives us 2D drawing commands.
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    // These elements let the game show its score and change the button label.
+    const scoreText = document.getElementById('score');
+    const startButton = document.getElementById('startButton');
+    // Game positions are grid coordinates, not pixels. Each square is 24 pixels.
+    // 480 / 24 = 20 columns; 384 / 24 = 16 rows.
+    const cellSize = 24;
+    const columns = canvas.width / cellSize;
+    const rows = canvas.height / cellSize;
+    // Moving one square changes x (horizontal) or y (vertical) by 1.
+    const directions = {
+      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }
+    };
+
+    // Game state: these variables change as the player plays.
+    // train[0] is the front. Following array entries are the cars behind it.
+    let train = [{ x: 5, y: 8 }, { x: 4, y: 8 }, { x: 3, y: 8 }];
+    // The train begins by moving right.
+    let direction = directions.ArrowRight;
+    // Hold at most one turn between movements, instead of turning immediately.
+    let nextDirection = null;
+    // The first cargo location is fixed so the opening is easy to understand.
+    let cargo = { x: 13, y: 8 };
+    let score = 0;
+    // timer holds the interval ID while the game runs; null means it is stopped.
+    let timer = null;
+    // Power-up durations use active play time, not wall-clock time while paused.
+    let special = null, spawnIn = 6000, speedLeft = 0, slowLeft = 0;
+    let tickMs = 350;
+    let state = 'idle';
+    let settingsReturn = 'idle';
+    let cargoCount = 0, speedCount = 0, bonusCount = 0, slowCount = 0;
+    let elapsed = 0, activeSince = null, highScore = 0;
+    try { highScore = Math.max(0, Number(localStorage.getItem('railRushHighScore')) || 0); } catch (_) {}
+    function formatTime(ms) {
+      const seconds = Math.floor(ms / 1000);
+      return String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
+    }
+    const $ = id => document.getElementById(id);
+    const pauseMenu = $('pauseMenu'), settingsMenu = $('settingsMenu');
+    const pauseButton = $('pauseButton');
+    let multi = false, players = [], matchClock = 0;
+    const same = (a,b) => a && b && a.x === b.x && a.y === b.y;
+    function newPlayer(x,y,dx) { return {body:[0,1,2].map(i=>({x:x-i*dx,y})), dir:{x:dx,y:0}, next:null, score:0, cargo:0, speed:0, bonus:0, boost:0, slow:0, slowCount:0, due:0}; }
+    function multiScores() { scoreText.textContent=players[0].score; $('p2Score').textContent=' | P2: '+players[1].score; }
+    function stopTimer() { clearInterval(timer); timer = null; }
+    function intervalMs() { return Number($('difficulty').value) / (slowLeft > 0 ? .5 : speedLeft > 0 ? 1.5 : 1); }
+    function runTimer() { stopTimer(); tickMs = multi ? 10 : intervalMs(); timer = setInterval(multi ? multiStep : gameStep, tickMs); }
+    function updateEffects() {
+      const labels = [];
+      if (multi) { $('effects').textContent=players.map((p,i)=>p.slow>matchClock?'P'+(i+1)+' slow: '+Math.ceil((p.slow-matchClock)/1000)+'s':p.boost>matchClock?'P'+(i+1)+' speed: '+Math.ceil((p.boost-matchClock)/1000)+'s':'').filter(Boolean).join(' | ') || 'No active power-ups'; return; }
+      if (slowLeft > 0) labels.push('❄ Slow: ' + Math.ceil(slowLeft / 1000) + 's');
+      if (speedLeft > 0) labels.push('⚡ Speed: ' + Math.ceil(speedLeft / 1000) + 's');
+      $('effects').textContent = labels.join('  |  ') || 'No active power-ups';
+    }
+    function spawnSpecial() {
+      const position = placeCargo(cargo);
+      if (position) special = {...position, type: ['speed','double','slow'][Math.floor(Math.random()*3)], left: 10000};
+    }
+    // Original synthesized arcade soundtrack; no external audio files.
+    let audio = null, musicTimer = null, musicBus = null, noteIndex = 0, testingMusic = false;
+    // Original mellow 16-bar progression, with changing voicings and sparse melody.
+    const chords = [
+      [48,55,59,64,67],[45,52,55,60,64],[41,48,52,55,60],[43,50,53,57,62],
+      [48,55,59,62,64],[40,47,50,55,59],[41,48,52,57,60],[43,50,55,57,62],
+      [45,52,55,59,64],[43,50,55,59,62],[41,48,52,55,60],[48,55,59,64,67],
+      [38,45,48,53,57],[40,47,50,55,59],[41,48,52,55,60],[43,50,53,57,62]
+    ];
+    const pulse = 60/88/2;
+    function softNote(note, duration, level, type='sine', delay=0, attack=.08) {
+      if (!audio || audio.state !== 'running') return;
+      const t=audio.currentTime+delay, o=audio.createOscillator(), g=audio.createGain();
+      o.type=type; o.frequency.value=440*Math.pow(2,(note-69)/12);
+      g.gain.setValueAtTime(.0001,t);
+      g.gain.exponentialRampToValueAtTime(level,t+attack);
+      g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      o.connect(g); g.connect(musicBus); o.start(t); o.stop(t+duration+.02);
+      o.onended=()=>{o.disconnect();g.disconnect();};
+    }
+    async function unlockAudio() {
+      try {
+        if (!audio) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) throw new Error('Audio is not supported in this browser.');
+          audio = new AC(); musicBus = audio.createGain(); musicBus.connect(audio.destination);
+          audio.addEventListener('statechange', () => { if (audio.state === 'running') syncMusic(); });
+        }
+        if (audio.state !== 'running') await audio.resume();
+        if (audio.state !== 'running') throw new Error('Audio is blocked. Try opening the file in a browser.');
+        $('audioStatus').textContent = 'Audio ready';
+        syncMusic();
+      } catch (err) { $('audioStatus').textContent = err.message || 'Unable to start audio.'; }
+    }
+    function tone(note, duration, level, type, bus, delay=0) {
+      if (!audio || audio.state !== 'running') return;
+      const t=audio.currentTime+delay, o=audio.createOscillator(), g=audio.createGain();
+      o.type=type; o.frequency.value=440*Math.pow(2,(note-69)/12);
+      g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(level,t+.012); g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t+duration+.01); o.onended=()=>{o.disconnect();g.disconnect();};
+    }
+    function syncMusic() {
+      clearInterval(musicTimer); musicTimer=null;
+      if (!audio || !musicBus) return;
+      const enabled=(state==='playing' && $('musicOn').checked) || (state==='settings' && testingMusic);
+      musicBus.gain.value=enabled?Number($('musicVolume').value)/100:0;
+      if (!enabled || audio.state !== 'running') return;
+      // 88 BPM, 16 bars (~44 seconds); alternate voicings and melody each pass.
+      const beat=()=>{
+        const i=noteIndex++, step=i%8, bar=Math.floor(i/8)%16, pass=Math.floor(i/128);
+        const c=chords[bar];
+        if(step===0){
+          c.slice(1).forEach((n,j)=>softNote(n, pulse*7.7,.026,'sine',j*.045,.28));
+          softNote(c[0],pulse*3.6,.085,'sine',0,.09);
+        }
+        if(step===4) softNote(c[0]+(bar%4===3?7:0),pulse*3.5,.06,'sine',0,.1);
+        if(step===2 || (step===6 && (bar+pass)%3!==0)){
+          const n=c[1+((bar+pass+(step===6?2:0))%4)]+12;
+          softNote(n,pulse*2.7,.032,'triangle',0,.07);
+          softNote(n,pulse*2.1,.008,'sine',pulse*.75,.09);
+        }
+        if(step===0 || step===4) softNote(33,.18,.035,'sine',0,.015);
+        if(step===5 && bar%2===0) softNote(76,.08,.006,'sine',0,.012);
+      };
+      beat(); musicTimer=setInterval(beat,pulse*1000);
+    }
+    function effect(kind) {
+      if (!$('soundOn').checked || !audio) return;
+      const notes=kind==='crash'?[55,48,36]:kind==='cargo'?[76,83]:kind==='slow'?[79,72,65]:[72,79,84];
+      notes.forEach((n,i)=>tone(n,.13,.09,'sine',audio.destination,i*.075));
+    }
+    $('musicOn').addEventListener('change',()=>{ if (!$('musicOn').checked) testingMusic=false; $('testMusic').textContent='Test Music'; syncMusic(); });
+    $('testMusic').addEventListener('click',()=>{ testingMusic=!testingMusic; $('testMusic').textContent=testingMusic?'Stop Music Test':'Test Music'; if(testingMusic) unlockAudio(); else syncMusic(); });
+    $('musicVolume').addEventListener('input',()=>{if(musicBus && ((state==='playing' && $('musicOn').checked)||testingMusic))musicBus.gain.value=Number($('musicVolume').value)/100;});
+    function showState(next) {
+      // Count real elapsed time only while playing, including partial ticks.
+      if (state === 'playing' && activeSince !== null) { elapsed += performance.now() - activeSince; activeSince = null; }
+      if(next !== 'settings') { testingMusic=false; $('testMusic').textContent='Test Music'; }
+      state = next;
+      syncMusic();
+      $('gameMode').disabled = next !== 'idle' && next !== 'ended';
+      if (next === 'playing') activeSince = performance.now();
+      $('endMenu').hidden = next !== 'ended';
+      pauseMenu.hidden = next !== 'paused';
+      settingsMenu.hidden = next !== 'settings';
+      pauseButton.disabled = next !== 'playing' && next !== 'paused';
+      pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      startButton.disabled = next === 'settings';
+      $('settingsButton').disabled = next === 'settings';
+    }
+    function pauseGame() { if (state !== 'playing') return; stopTimer(); showState('paused'); $('resume').focus(); }
+    function resumeGame() { if (state !== 'paused') return; unlockAudio(); showState('playing'); runTimer(); pauseButton.focus(); }
+    function togglePause() { if (state === 'playing') pauseGame(); else if (state === 'paused') resumeGame(); }
+    function openSettings() {
+      if (state === 'settings') return;
+      settingsReturn = state === 'playing' ? 'paused' : state;
+      // Difficulty is fixed for the entire current run.
+      const locked = settingsReturn === 'paused';
+      const two = locked ? multi : $('gameMode').value === '2'; $('controlRow').hidden = two; $('p2ColorRow').hidden = !two;
+      $('difficulty').disabled = locked;
+      $('difficultyRow').style.display = locked ? 'none' : '';
+      stopTimer(); showState('settings'); $(locked ? (multi ? 'grid' : 'controls') : 'difficulty').focus();
+    }
+    function closeSettings() { showState(settingsReturn); draw(); (state === 'paused' ? $('resume') : state === 'ended' ? $('playAgain') : $('settingsButton')).focus(); }
+
+
+    // Build a list of every square that is not occupied by a train car.
+    // Then choose one at random for the next piece of cargo.
+    function placeCargo(excluded = special) {
+      const empty = [];
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < columns; x++) {
+          if ((!excluded || excluded.x !== x || excluded.y !== y) && !(multi ? players.flatMap(p=>p.body) : train).some(car => car.x === x && car.y === y)) empty.push({ x, y });
+        }
+      }
+      // If there is no empty square, the board is full and the player wins.
+      return empty.length ? empty[Math.floor(Math.random() * empty.length)] : null;
+    }
+
+    // Starting or restarting always resets the train, cargo, score, and direction.
+    function resetGame() {
+      // Clear an earlier interval so repeated clicks cannot start two game loops.
+      clearInterval(timer);
+      train = [{ x: 5, y: 8 }, { x: 4, y: 8 }, { x: 3, y: 8 }];
+      direction = directions.ArrowRight;
+      nextDirection = null;
+      cargo = { x: 13, y: 8 };
+      score = 0;
+      cargoCount = speedCount = bonusCount = 0, slowCount = 0; elapsed = 0; activeSince = null;
+      special = null; spawnIn = 6000; speedLeft = 0, slowLeft = 0; updateEffects();
+      scoreText.textContent = score;
+      draw();
+    }
+    function startGame() {
+      unlockAudio(); noteIndex=0;
+      multi = $('gameMode').value === '2';
+      players = multi ? [newPlayer(5,4,1),newPlayer(14,11,-1)] : [];
+      matchClock=0;
+      resetGame();
+      $('scoreLabel').textContent=multi?'P1:':'Score:'; $('p2Score').hidden=!multi;
+      if(multi){cargo={x:10,y:8}; players.forEach(p=>p.due=Number($('difficulty').value)); multiScores(); draw();}
+      showState('playing'); startButton.textContent = 'Restart game'; runTimer();
+    }
+    function mainMenu() {
+      multi=false; $('scoreLabel').textContent='Score:'; $('p2Score').hidden=true; resetGame(); stopTimer(); showState('idle'); startButton.textContent = 'Start game'; startButton.focus();
+    }
+
+    // Stop moving after a collision or after the train fills the board.
+    function endGame(reason) {
+      effect(reason==='Board completed'?'bonus':'crash');
+      clearInterval(timer);
+      timer = null;
+      showState('ended');
+      startButton.textContent = 'Play again';
+      $('multiResults').hidden=true; $('finalScore').parentElement.hidden=false; $('endMenu').querySelector('dl').hidden=false;
+      highScore = Math.max(highScore, score);
+      try { localStorage.setItem('railRushHighScore', String(highScore)); } catch (_) {}
+      const won = reason === 'Board completed';
+      $('endTitle').textContent = won ? 'You Win!' : 'Game Over';
+      const results = {finalScore:score, finalTime:formatTime(elapsed), highScore,
+        finalCargo:cargoCount, finalLength:train.length, finalSpeed:speedCount,
+        finalSlow:slowCount, finalBonus:bonusCount, finalSpecial:speedCount+bonusCount+slowCount,
+        finalDifficulty:$('difficulty').selectedOptions[0].textContent,
+        finalReason:reason, finalBonusPoints:bonusCount*20};
+      for (const [id,value] of Object.entries(results)) $(id).textContent = value;
+      $('playAgain').focus();
+    }
+
+    // Both trains move independently; simultaneous moves are resolved together.
+    function multiStep(){
+      if(state!=='playing') return;
+      matchClock+=tickMs;
+      if(special){special.left-=tickMs;if(special.left<=0){special=null;spawnIn=5000;}}
+      else if((spawnIn-=tickMs)<=0){spawnSpecial();spawnIn=5000;}
+      const moves=players.map(p=>{
+        if(matchClock<p.due)return null;
+        if(p.next)p.dir=p.next; p.next=null;
+        const head={x:p.body[0].x+p.dir.x,y:p.body[0].y+p.dir.y};
+        return {head,grow:same(head,cargo)};
+      });
+      if(!moves.some(Boolean))return;
+      const bodies=players.map((p,i)=>moves[i]&&!moves[i].grow?p.body.slice(0,-1):p.body);
+      const crashes=moves.map((m,i)=>!m?'':m.head.x<0||m.head.x>=columns||m.head.y<0||m.head.y>=rows?'Hit wall':bodies[i].some(c=>same(c,m.head))?'Hit own train':bodies[1-i].some(c=>same(c,m.head))?'Hit other train':'');
+      if(moves[0]&&moves[1]&&same(moves[0].head,moves[1].head)) crashes[0]=crashes[1]='Head-on collision';
+      if(crashes.some(Boolean)){endMatch(crashes);return;}
+      let collected=false;
+      moves.forEach((m,i)=>{if(!m)return;const p=players[i];p.body.unshift(m.head);
+        if(m.grow){effect('cargo');p.score+=10;p.cargo++;collected=true;}else p.body.pop();
+        if(same(m.head,special)){effect(special.type);if(special.type==='speed'){p.speed++;p.boost=matchClock+5000;p.slow=0;}else if(special.type==='slow'){p.slowCount++;p.slow=matchClock+5000;p.boost=0;}else{p.bonus++;p.score+=20;}special=null;spawnIn=5000;}
+        p.due=matchClock+Number($('difficulty').value)/(p.slow>matchClock?.5:p.boost>matchClock?1.5:1);
+      });
+      if(collected){cargo=placeCargo();if(!cargo&&special){special=null;cargo=placeCargo();}}
+      multiScores();updateEffects();draw();
+      if(!cargo)endMatch(['',''],true);
+    }
+    function endMatch(crashes,full=false){
+      effect(full?'bonus':'crash');
+      stopTimer();showState('ended');startButton.textContent='Play again';
+      const winner=full?(players[0].score===players[1].score?-1:players[0].score>players[1].score?0:1):crashes.every(Boolean)?-1:crashes[0]?1:0;
+      $('endTitle').textContent=winner<0?'Draw!':'Player '+(winner+1)+' wins!';
+      $('finalScore').parentElement.hidden=true;$('endMenu').querySelector('dl').hidden=true;
+      const panel=$('multiResults');panel.hidden=false;panel.replaceChildren();
+      const add=(label,value)=>{const d=document.createElement('div'), a=document.createElement('dt'),b=document.createElement('dd');a.textContent=label;b.textContent=value;d.append(a,b);panel.append(d);};
+      add('Match duration',formatTime(elapsed));add('Difficulty',$('difficulty').selectedOptions[0].textContent);
+      players.forEach((p,i)=>{add('Player '+(i+1)+' score',p.score);add('Player '+(i+1)+' result',crashes[i]|| (full?'Board completed':'Survived'));add('P'+(i+1)+' cargo / length',p.cargo+' / '+p.body.length);add('P'+(i+1)+' boosts / bonuses',p.speed+' / '+p.bonus);add('P'+(i+1)+' slow motion items',p.slowCount);add('P'+(i+1)+' total special items',p.speed+p.bonus+p.slowCount);add('P'+(i+1)+' bonus points',p.bonus*20);});
+      $('playAgain').focus();
+    }
+
+    // This function runs once per timer tick: turn, check, move, then draw.
+    function gameStep() {
+      if (state !== 'playing') return;
+      speedLeft = Math.max(0, speedLeft - tickMs);
+      slowLeft = Math.max(0, slowLeft - tickMs);
+      if (special) {
+        special.left -= tickMs;
+        if (special.left <= 0) { special = null; spawnIn = 5000; }
+      } else {
+        spawnIn -= tickMs;
+        if (spawnIn <= 0) { spawnSpecial(); spawnIn = 5000; }
+      }
+      // Apply the key pressed since the previous step.
+      if (nextDirection) direction = nextDirection;
+      nextDirection = null;
+      // Work out where the front of the train would go next.
+      const head = { x: train[0].x + direction.x, y: train[0].y + direction.y };
+      // Compare that square with the cargo and the limits of the grid.
+      const collected = cargo && head.x === cargo.x && head.y === cargo.y;
+      const hitWall = head.x < 0 || head.x >= columns || head.y < 0 || head.y >= rows;
+      // On an ordinary move the last car leaves its square, so that square is safe.
+      // When collecting cargo, the tail stays, so every train square is occupied.
+      const body = collected ? train : train.slice(0, -1);
+      const hitTrain = body.some(car => car.x === head.x && car.y === head.y);
+      // Stop before adding the new position if it would cause a crash.
+      if (hitWall || hitTrain) { endGame(hitWall ? 'Hit wall' : 'Hit train'); return; }
+
+      // Put the new front at the beginning of the train array.
+      train.unshift(head);
+      if (collected) {
+        // Keep the last car: adding a front without removing a tail grows the train.
+        effect('cargo'); score += 10; cargoCount++;
+        scoreText.textContent = score;
+        cargo = placeCargo();
+        if (!cargo && special) { special = null; cargo = placeCargo(); }
+      } else {
+        // Remove the last car: the train moves but stays the same length.
+        train.pop();
+      }
+      // Special items do not grow the train; they grant a speed boost or an instant score bonus.
+      if (special && head.x === special.x && head.y === special.y) {
+        effect(special.type);
+        if (special.type === 'speed') { speedLeft = 5000; slowLeft = 0; speedCount++; }
+        else if (special.type === 'slow') { slowLeft = 5000; speedLeft = 0; slowCount++; }
+        else { bonusCount++; score += 20; scoreText.textContent = score; }
+        special = null; spawnIn = 5000;
+      }
+      updateEffects();
+      if (intervalMs() !== tickMs) runTimer();
+      draw();
+      // No space for more cargo means the whole board has been filled.
+      if (!cargo) endGame('Board completed');
+    }
+
+    // Redraw the entire board after every move.
+    function draw() {
+      // Paint over the old frame, including the train's previous position.
+      ctx.fillStyle = $('backgroundColor').value;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if ($('pattern').value === 'checker') {
+        ctx.fillStyle = $('secondColor').value;
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < columns; x++) {
+            if ((x + y) % 2) ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+          }
+        }
+      }
+      // Draw thin grid lines at each cell boundary.
+      ctx.strokeStyle = '#303030';
+      if ($('grid').checked) {
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= columns; x++) {
+        ctx.beginPath(); ctx.moveTo(x * cellSize, 0); ctx.lineTo(x * cellSize, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= rows; y++) {
+        ctx.beginPath(); ctx.moveTo(0, y * cellSize); ctx.lineTo(canvas.width, y * cellSize); ctx.stroke();
+      }
+      }
+      // Draw cargo as a gold circle centered in its grid square.
+      if (cargo) {
+        ctx.fillStyle = '#ffcf4f';
+        ctx.beginPath();
+        ctx.arc((cargo.x + .5) * cellSize, (cargo.y + .5) * cellSize, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#171717"; ctx.lineWidth = 2; ctx.stroke();
+      }
+      if (special) {
+        const x = (special.x + .5) * cellSize, y = (special.y + .5) * cellSize;
+        ctx.fillStyle = special.type === 'speed' ? '#39e5ff' : special.type === 'slow' ? '#a5d8ff' : '#54e879';
+        ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#171717'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#111'; ctx.font = 'bold 12px system-ui';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(special.type === 'speed' ? '⚡' : special.type === 'slow' ? '❄' : '2×', x, y);
+      }
+      // Draw each train square as a solid square in the selected color with a small gap around it.
+      if(multi){players.forEach((p,i)=>{ctx.fillStyle=$(i?'p2Color':'trainColor').value;p.body.forEach(c=>ctx.fillRect(c.x*cellSize+2,c.y*cellSize+2,20,20));});return;}
+      ctx.fillStyle = $('trainColor').value;
+      train.forEach(car => {
+        // Multiplying a grid coordinate by cellSize gives its pixel coordinate.
+        ctx.fillRect(car.x * cellSize + 2, car.y * cellSize + 2, 20, 20);
+      });
+    }
+
+    // Listen for arrow keys anywhere on the page.
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' || event.key.toLowerCase() === 'p') {
+        if (event.repeat) return;
+        if (event.key === 'Escape' && state === 'settings') { event.preventDefault(); closeSettings(); }
+        else if (state === 'playing' || state === 'paused') { event.preventDefault(); togglePause(); }
+        return;
+      }
+      if (state !== 'playing') return;
+      if(multi){const map={w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'};const k=map[event.key.toLowerCase()];const p=players[k?1:0],d=directions[k||event.key];if(d){event.preventDefault();if(!p.next&&!(d.x===-p.dir.x&&d.y===-p.dir.y))p.next=d;}return;}
+      const mode = $('controls').value;
+      const wasd = {w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'};
+      const key = mode !== 'arrows' && wasd[event.key.toLowerCase()] || (mode !== 'wasd' ? event.key : '');
+      const chosen = directions[key];
+      // Ignore other keys and prevent arrow keys from scrolling the page.
+      if (!chosen) return;
+      event.preventDefault();
+      // Ignore input before play and ignore extra turns queued in the same tick.
+      if (!timer || nextDirection) return;
+      // A direct reverse would run the front into the first train car.
+      if (chosen.x === -direction.x && chosen.y === -direction.y) return;
+      nextDirection = chosen;
+    });
+    // Clicking the button starts a fresh game. Draw once before the first click.
+    startButton.addEventListener('click', startGame);
+    pauseButton.addEventListener('click', togglePause);
+    $('resume').addEventListener('click', resumeGame);
+    $('restart').addEventListener('click', startGame);
+    $('home').addEventListener('click', mainMenu);
+    $('playAgain').addEventListener('click', startGame);
+    $('endSettings').addEventListener('click', openSettings);
+    $('endHome').addEventListener('click', mainMenu);
+    $('settingsButton').addEventListener('click', openSettings);
+    $('pauseSettings').addEventListener('click', openSettings);
+    $('back').addEventListener('click', closeSettings);
+    $('grid').addEventListener('change', draw);
+    $('trainColor').addEventListener('input', draw);
+    $('trainColor').addEventListener('change', draw);
+    $('backgroundColor').addEventListener('input', draw);
+    $('backgroundColor').addEventListener('change', draw);
+    $('pattern').addEventListener('change', draw);
+    $('secondColor').addEventListener('input', draw);
+    $('secondColor').addEventListener('change', draw);
+    $('defaults').addEventListener('click', () => { $('musicOn').checked=true; $('musicVolume').value=55; $('soundOn').checked=true; syncMusic(); if (settingsReturn !== 'paused') $('difficulty').value = '350'; $('controls').value = 'arrows'; $('grid').checked = true; $('trainColor').value = '#d93636'; $('p2Color').value='#3485ff'; $('backgroundColor').value = '#6534a5'; $('secondColor').value = '#b99bea'; $('pattern').value = 'checker'; draw(); });
+    $('gameMode').addEventListener('change',()=>{document.querySelector('.instruction').textContent=$('gameMode').value==='2'?'P1: Arrow keys | P2: WASD | Esc or P to pause.':'Collect gold cargo to grow. Avoid crashes. Press Esc or P to pause.';});
+    $('p2Color').addEventListener('input',draw);
+    draw();
+  </script>
+</body>
+</html>
